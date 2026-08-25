@@ -1,0 +1,562 @@
+services:
+
+  analyst:
+    image: kalilinux/kali-rolling
+    container_name: cysa-lab04-analyst
+    hostname: analyst
+
+    command:
+      - /bin/bash
+      - -c
+      - |
+        set -e
+
+        echo "Installing analyst tools..."
+
+        apt-get update
+
+        DEBIAN_FRONTEND=noninteractive apt-get install -y \
+          tshark \
+          tcpdump \
+          wireshark-common \
+          python3 \
+          python3-scapy \
+          python3-pip \
+          less \
+          curl \
+          wget \
+          grep \
+          gawk \
+          sed \
+          coreutils \
+          findutils \
+          file \
+          binutils \
+          xxd \
+          jq \
+          dnsutils \
+          iproute2 \
+          iputils-ping \
+          net-tools \
+          netcat-openbsd \
+          openssh-client \
+          ca-certificates
+
+        mkdir -p /evidence
+
+        cat > /tmp/generate_pcap.py <<'PYEOF'
+        from scapy.all import *
+        import time
+
+        PCAP = "/evidence/lab04-traffic.pcap"
+
+        packets = []
+
+        BASE = 1787666400.0
+
+        MAC_CLIENT = "02:42:0a:14:00:0f"
+        MAC_CLIENT2 = "02:42:0a:14:00:2c"
+        MAC_BAD = "02:42:0a:14:00:4d"
+        MAC_DNS = "02:42:0a:14:00:35"
+        MAC_SERVER = "02:42:0a:1e:00:14"
+        MAC_GATEWAY = "02:42:0a:14:00:01"
+
+        def add(pkt, offset):
+            pkt.time = BASE + offset
+            packets.append(pkt)
+
+        def dns_query(src_ip, sport, qname, offset, mac=MAC_CLIENT):
+            pkt = (
+                Ether(src=mac, dst=MAC_DNS) /
+                IP(src=src_ip, dst="10.10.20.53") /
+                UDP(sport=sport, dport=53) /
+                DNS(
+                    id=sport % 65535,
+                    rd=1,
+                    qd=DNSQR(qname=qname)
+                )
+            )
+            add(pkt, offset)
+
+        def dns_response(dst_ip, dport, qname, answer_ip, offset, mac=MAC_CLIENT):
+            pkt = (
+                Ether(src=MAC_DNS, dst=mac) /
+                IP(src="10.10.20.53", dst=dst_ip) /
+                UDP(sport=53, dport=dport) /
+                DNS(
+                    id=dport % 65535,
+                    qr=1,
+                    aa=1,
+                    qd=DNSQR(qname=qname),
+                    an=DNSRR(rrname=qname, ttl=300, rdata=answer_ip)
+                )
+            )
+            add(pkt, offset)
+
+        def tcp_handshake(src_ip, dst_ip, sport, dport, offset,
+                          src_mac=MAC_CLIENT, dst_mac=MAC_SERVER):
+            seq_c = 1000 + sport
+            seq_s = 5000 + dport
+
+            add(
+                Ether(src=src_mac, dst=dst_mac) /
+                IP(src=src_ip, dst=dst_ip) /
+                TCP(sport=sport, dport=dport, flags="S", seq=seq_c),
+                offset
+            )
+
+            add(
+                Ether(src=dst_mac, dst=src_mac) /
+                IP(src=dst_ip, dst=src_ip) /
+                TCP(
+                    sport=dport,
+                    dport=sport,
+                    flags="SA",
+                    seq=seq_s,
+                    ack=seq_c + 1
+                ),
+                offset + 0.01
+            )
+
+            add(
+                Ether(src=src_mac, dst=dst_mac) /
+                IP(src=src_ip, dst=dst_ip) /
+                TCP(
+                    sport=sport,
+                    dport=dport,
+                    flags="A",
+                    seq=seq_c + 1,
+                    ack=seq_s + 1
+                ),
+                offset + 0.02
+            )
+
+            return seq_c + 1, seq_s + 1
+
+        def http_session(src_ip, dst_ip, sport, host, path,
+                         offset, user_agent="Mozilla/5.0",
+                         response_body="OK",
+                         src_mac=MAC_CLIENT,
+                         dst_mac=MAC_SERVER):
+
+            cseq, sseq = tcp_handshake(
+                src_ip,
+                dst_ip,
+                sport,
+                80,
+                offset,
+                src_mac,
+                dst_mac
+            )
+
+            req = (
+                f"GET {path} HTTP/1.1\r\n"
+                f"Host: {host}\r\n"
+                f"User-Agent: {user_agent}\r\n"
+                f"Connection: close\r\n"
+                f"\r\n"
+            ).encode()
+
+            add(
+                Ether(src=src_mac, dst=dst_mac) /
+                IP(src=src_ip, dst=dst_ip) /
+                TCP(
+                    sport=sport,
+                    dport=80,
+                    flags="PA",
+                    seq=cseq,
+                    ack=sseq
+                ) /
+                Raw(req),
+                offset + 0.10
+            )
+
+            response = (
+                "HTTP/1.1 200 OK\r\n"
+                "Server: nginx/1.31.4\r\n"
+                "Content-Type: text/plain\r\n"
+                f"Content-Length: {len(response_body)}\r\n"
+                "Connection: close\r\n"
+                "\r\n"
+                f"{response_body}"
+            ).encode()
+
+            add(
+                Ether(src=dst_mac, dst=src_mac) /
+                IP(src=dst_ip, dst=src_ip) /
+                TCP(
+                    sport=80,
+                    dport=sport,
+                    flags="PA",
+                    seq=sseq,
+                    ack=cseq + len(req)
+                ) /
+                Raw(response),
+                offset + 0.20
+            )
+
+        # ---------------------------------------------------
+        # NORMAL TRAFFIC
+        # ---------------------------------------------------
+
+        dns_query(
+            "10.10.20.15",
+            53001,
+            "intranet.lab.local",
+            1
+        )
+
+        dns_response(
+            "10.10.20.15",
+            53001,
+            "intranet.lab.local",
+            "10.10.30.20",
+            1.05
+        )
+
+        http_session(
+            "10.10.20.15",
+            "10.10.30.20",
+            51001,
+            "intranet.lab.local",
+            "/",
+            2,
+            "Mozilla/5.0 Windows Chrome",
+            "Corporate Intranet"
+        )
+
+        http_session(
+            "10.10.20.15",
+            "10.10.30.20",
+            51002,
+            "intranet.lab.local",
+            "/news",
+            4,
+            "Mozilla/5.0 Windows Chrome",
+            "Company News"
+        )
+
+        dns_query(
+            "10.10.20.44",
+            53002,
+            "updates.vendor.example",
+            8,
+            MAC_CLIENT2
+        )
+
+        dns_response(
+            "10.10.20.44",
+            53002,
+            "updates.vendor.example",
+            "203.0.113.25",
+            8.05,
+            MAC_CLIENT2
+        )
+
+        cseq, sseq = tcp_handshake(
+            "10.10.20.44",
+            "203.0.113.25",
+            52001,
+            443,
+            9,
+            MAC_CLIENT2,
+            MAC_GATEWAY
+        )
+
+        # ---------------------------------------------------
+        # SUSPICIOUS HOST: 10.10.20.77
+        # ---------------------------------------------------
+
+        # Initial normal-looking DNS query
+        dns_query(
+            "10.10.20.77",
+            54001,
+            "portal.example",
+            20,
+            MAC_BAD
+        )
+
+        dns_response(
+            "10.10.20.77",
+            54001,
+            "portal.example",
+            "203.0.113.50",
+            20.05,
+            MAC_BAD
+        )
+
+        # Suspicious HTTP download
+        http_session(
+            "10.10.20.77",
+            "203.0.113.50",
+            55001,
+            "portal.example",
+            "/downloads/update.bin",
+            22,
+            "curl/8.15.0",
+            "MZ...LAB_BINARY_DATA...",
+            MAC_BAD,
+            MAC_GATEWAY
+        )
+
+        # DNS beacon / possible tunneling style queries
+        beacon_domains = [
+            "d3Mtc3RhdGlvbi03Nw.c2-lab.example",
+            "YmVhY29uLTAx.c2-lab.example",
+            "YmVhY29uLTAy.c2-lab.example",
+            "YmVhY29uLTAz.c2-lab.example",
+            "YmVhY29uLTA0.c2-lab.example",
+            "YmVhY29uLTA1.c2-lab.example"
+        ]
+
+        beacon_time = 30
+
+        for i, domain in enumerate(beacon_domains):
+            sport = 54100 + i
+
+            dns_query(
+                "10.10.20.77",
+                sport,
+                domain,
+                beacon_time,
+                MAC_BAD
+            )
+
+            dns_response(
+                "10.10.20.77",
+                sport,
+                domain,
+                "198.51.100.200",
+                beacon_time + 0.05,
+                MAC_BAD
+            )
+
+            beacon_time += 10
+
+        # C2 style TCP connection to unusual port 4444
+        cseq, sseq = tcp_handshake(
+            "10.10.20.77",
+            "198.51.100.200",
+            56001,
+            4444,
+            95,
+            MAC_BAD,
+            MAC_GATEWAY
+        )
+
+        add(
+            Ether(src=MAC_BAD, dst=MAC_GATEWAY) /
+            IP(src="10.10.20.77", dst="198.51.100.200") /
+            TCP(
+                sport=56001,
+                dport=4444,
+                flags="PA",
+                seq=cseq,
+                ack=sseq
+            ) /
+            Raw(b"BEACON host=WS-077 user=jsmith interval=10"),
+            95.10
+        )
+
+        add(
+            Ether(src=MAC_GATEWAY, dst=MAC_BAD) /
+            IP(src="198.51.100.200", dst="10.10.20.77") /
+            TCP(
+                sport=4444,
+                dport=56001,
+                flags="PA",
+                seq=sseq,
+                ack=cseq + 43
+            ) /
+            Raw(b"CMD sleep 10"),
+            95.20
+        )
+
+        # Additional periodic beacon
+        add(
+            Ether(src=MAC_BAD, dst=MAC_GATEWAY) /
+            IP(src="10.10.20.77", dst="198.51.100.200") /
+            TCP(
+                sport=56001,
+                dport=4444,
+                flags="PA",
+                seq=cseq + 43,
+                ack=sseq + 12
+            ) /
+            Raw(b"BEACON host=WS-077 status=alive"),
+            105.10
+        )
+
+        # ---------------------------------------------------
+        # POSSIBLE LATERAL MOVEMENT
+        # ---------------------------------------------------
+
+        lateral_targets = [
+            "10.10.20.25",
+            "10.10.20.26",
+            "10.10.20.27",
+            "10.10.20.28"
+        ]
+
+        t = 112
+
+        for i, target in enumerate(lateral_targets):
+            add(
+                Ether(src=MAC_BAD, dst=MAC_GATEWAY) /
+                IP(src="10.10.20.77", dst=target) /
+                TCP(
+                    sport=57000 + i,
+                    dport=445,
+                    flags="S",
+                    seq=7000 + i
+                ),
+                t
+            )
+            t += 0.5
+
+        # SSH probing
+        for i, target in enumerate(["10.10.20.25", "10.10.20.26"]):
+            add(
+                Ether(src=MAC_BAD, dst=MAC_GATEWAY) /
+                IP(src="10.10.20.77", dst=target) /
+                TCP(
+                    sport=58000 + i,
+                    dport=22,
+                    flags="S",
+                    seq=8000 + i
+                ),
+                t
+            )
+            t += 0.5
+
+        # ---------------------------------------------------
+        # MORE NORMAL BACKGROUND TRAFFIC
+        # ---------------------------------------------------
+
+        dns_query(
+            "10.10.20.15",
+            53100,
+            "docs.example",
+            120
+        )
+
+        dns_response(
+            "10.10.20.15",
+            53100,
+            "docs.example",
+            "192.0.2.80",
+            120.05
+        )
+
+        http_session(
+            "10.10.20.15",
+            "192.0.2.80",
+            51100,
+            "docs.example",
+            "/help",
+            121,
+            "Mozilla/5.0 Windows Chrome",
+            "Documentation",
+            MAC_CLIENT,
+            MAC_GATEWAY
+        )
+
+        wrpcap(PCAP, packets)
+
+        print(f"Created {PCAP}")
+        print(f"Packets: {len(packets)}")
+        PYEOF
+
+        python3 /tmp/generate_pcap.py
+
+        cat > /evidence/README.txt <<'EOF'
+        CYSA+ CS0-003 - LAB 04
+        =======================
+
+        NETWORK TRAFFIC & PCAP ANALYSIS
+
+        Scenario:
+
+        The SOC has received an alert regarding unusual network
+        activity involving an internal workstation.
+
+        You have been provided with a packet capture collected
+        from the affected network segment.
+
+        Evidence:
+
+          /evidence/lab04-traffic.pcap
+
+        Mission:
+
+          1. Identify hosts in the capture.
+          2. Identify protocols in use.
+          3. Establish normal network behavior.
+          4. Identify suspicious conversations.
+          5. Analyze DNS activity.
+          6. Analyze HTTP traffic.
+          7. Identify unusual destination ports.
+          8. Investigate possible command-and-control activity.
+          9. Investigate possible lateral movement.
+         10. Build an incident timeline.
+         11. Recommend incident-response actions.
+
+        Do not assume every unusual packet is malicious.
+
+        Correlate:
+
+          source
+          destination
+          protocol
+          port
+          timing
+          payload
+          DNS
+          HTTP
+          connection behavior
+
+        before reaching a conclusion.
+        EOF
+
+        echo
+        echo "======================================================"
+        echo " CySA+ CS0-003 - Lab 04"
+        echo " Network Traffic & PCAP Analysis"
+        echo "======================================================"
+        echo
+        echo " Analyst workstation: READY"
+        echo
+        echo " Evidence:"
+        echo "   /evidence/lab04-traffic.pcap"
+        echo "   /evidence/README.txt"
+        echo
+        echo " Installed tools:"
+        echo "   tshark"
+        echo "   tcpdump"
+        echo "   python3"
+        echo "   scapy"
+        echo "   less"
+        echo
+        echo " Your investigation begins now."
+        echo
+        echo "======================================================"
+        echo
+
+        sleep infinity
+
+    tty: true
+    stdin_open: true
+
+    networks:
+      labnet:
+        ipv4_address: 172.24.0.10
+
+
+networks:
+
+  labnet:
+    driver: bridge
+
+    ipam:
+      config:
+        - subnet: 172.24.0.0/24
