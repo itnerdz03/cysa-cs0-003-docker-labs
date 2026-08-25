@@ -1,0 +1,71 @@
+services:
+
+  kali:
+    image: kalilinux/kali-rolling
+    container_name: cysa-lab01-kali
+    hostname: analyst
+
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+
+
+    command: >
+      bash -c "
+      apt-get update &&
+      DEBIAN_FRONTEND=noninteractive apt-get install -y
+      nmap
+      curl
+      dnsutils
+      iproute2
+      iputils-ping
+      net-tools
+      netcat-openbsd
+      postgresql-client
+      redis-tools
+      &&
+      echo '==================================================' &&
+      echo ' CySA+ Lab 01 - Analyst Workstation Ready' &&
+      echo '==================================================' &&
+      sleep infinity
+      "
+    tty: true
+    stdin_open: true
+    networks:
+      - labnet
+
+  web01:
+    image: nginx:alpine
+    container_name: cysa-lab01-web01
+    hostname: web01
+    networks:
+      - labnet
+
+  web02:
+    image: httpd:alpine
+    container_name: cysa-lab01-web02
+    hostname: web02
+    networks:
+      - labnet
+
+  cache01:
+    image: redis:alpine
+    container_name: cysa-lab01-cache01
+    hostname: cache01
+    networks:
+      - labnet
+
+  database01:
+    image: postgres:17-alpine
+    container_name: cysa-lab01-database01
+    hostname: database01
+    environment:
+      POSTGRES_USER: labuser
+      POSTGRES_PASSWORD: CysaLab123!
+      POSTGRES_DB: labdb
+    networks:
+      - labnet
+
+networks:
+  labnet:
+    driver: bridge

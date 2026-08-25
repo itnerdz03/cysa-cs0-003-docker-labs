@@ -1,0 +1,27 @@
+# Local backups
+*.backup
+*.bak
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+
+# Generated logs
+*.log
+
+# Generated packet captures
+*.pcap
+*.pcapng
+
+# Temporary files
+*.tmp
+*.swp
+
+# Editor settings
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
