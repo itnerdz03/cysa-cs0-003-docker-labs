@@ -1,0 +1,88 @@
+services:
+
+  analyst:
+    image: kalilinux/kali-rolling
+    container_name: cysa-lab02-analyst
+    hostname: analyst
+
+    command:
+      - /bin/bash
+      - -c
+      - |
+        mkdir -p /evidence
+
+        cat > /evidence/auth.log <<'EOF'
+        Aug 24 08:01:14 srv-linux01 sshd[1021]: Accepted password for jsmith from 10.20.30.41 port 50122 ssh2
+        Aug 24 08:01:14 srv-linux01 sshd[1021]: pam_unix(sshd:session): session opened for user jsmith(uid=1001) by (uid=0)
+        Aug 24 08:05:32 srv-linux01 sudo[1088]: jsmith : TTY=pts/0 ; PWD=/home/jsmith ; USER=root ; COMMAND=/usr/bin/apt update
+        Aug 24 08:05:32 srv-linux01 sudo[1088]: pam_unix(sudo:session): session opened for user root(uid=0) by jsmith(uid=1001)
+        Aug 24 08:07:03 srv-linux01 sudo[1088]: pam_unix(sudo:session): session closed for user root
+        Aug 24 08:12:41 srv-linux01 sshd[1021]: pam_unix(sshd:session): session closed for user jsmith
+
+        Aug 24 08:17:11 srv-linux01 sshd[1201]: Accepted publickey for backupsvc from 10.20.30.15 port 42311 ssh2
+        Aug 24 08:17:11 srv-linux01 sshd[1201]: pam_unix(sshd:session): session opened for user backupsvc(uid=1002) by (uid=0)
+        Aug 24 08:17:22 srv-linux01 sshd[1201]: pam_unix(sshd:session): session closed for user backupsvc
+
+        Aug 24 08:24:03 srv-linux01 sshd[1301]: Failed password for invalid user admin from 203.0.113.77 port 51221 ssh2
+        Aug 24 08:24:05 srv-linux01 sshd[1303]: Failed password for invalid user administrator from 203.0.113.77 port 51224 ssh2
+        Aug 24 08:24:08 srv-linux01 sshd[1305]: Failed password for invalid user test from 203.0.113.77 port 51229 ssh2
+        Aug 24 08:24:11 srv-linux01 sshd[1307]: Failed password for invalid user oracle from 203.0.113.77 port 51235 ssh2
+        Aug 24 08:24:14 srv-linux01 sshd[1309]: Failed password for invalid user postgres from 203.0.113.77 port 51241 ssh2
+
+        Aug 24 08:31:42 srv-linux01 sshd[1410]: Failed password for jsmith from 198.51.100.24 port 44102 ssh2
+        Aug 24 08:31:44 srv-linux01 sshd[1412]: Failed password for jsmith from 198.51.100.24 port 44107 ssh2
+        Aug 24 08:31:47 srv-linux01 sshd[1414]: Failed password for jsmith from 198.51.100.24 port 44113 ssh2
+        Aug 24 08:31:51 srv-linux01 sshd[1416]: Failed password for jsmith from 198.51.100.24 port 44120 ssh2
+        Aug 24 08:31:55 srv-linux01 sshd[1418]: Failed password for jsmith from 198.51.100.24 port 44127 ssh2
+        Aug 24 08:32:02 srv-linux01 sshd[1420]: Accepted password for jsmith from 198.51.100.24 port 44134 ssh2
+        Aug 24 08:32:02 srv-linux01 sshd[1420]: pam_unix(sshd:session): session opened for user jsmith(uid=1001) by (uid=0)
+
+        Aug 24 08:33:17 srv-linux01 sudo[1450]: jsmith : TTY=pts/1 ; PWD=/home/jsmith ; USER=root ; COMMAND=/usr/bin/cat /etc/shadow
+        Aug 24 08:33:17 srv-linux01 sudo[1450]: pam_unix(sudo:session): session opened for user root(uid=0) by jsmith(uid=1001)
+        Aug 24 08:33:21 srv-linux01 sudo[1450]: pam_unix(sudo:session): session closed for user root
+
+        Aug 24 08:34:09 srv-linux01 sudo[1461]: jsmith : TTY=pts/1 ; PWD=/home/jsmith ; USER=root ; COMMAND=/usr/bin/find /home -type f
+        Aug 24 08:34:09 srv-linux01 sudo[1461]: pam_unix(sudo:session): session opened for user root(uid=0) by jsmith(uid=1001)
+        Aug 24 08:34:13 srv-linux01 sudo[1461]: pam_unix(sudo:session): session closed for user root
+
+        Aug 24 08:36:44 srv-linux01 sshd[1420]: pam_unix(sshd:session): session closed for user jsmith
+
+        Aug 24 08:43:21 srv-linux01 sshd[1602]: Accepted password for mbrown from 10.20.30.52 port 53117 ssh2
+        Aug 24 08:43:21 srv-linux01 sshd[1602]: pam_unix(sshd:session): session opened for user mbrown(uid=1003) by (uid=0)
+        Aug 24 08:51:09 srv-linux01 sshd[1602]: pam_unix(sshd:session): session closed for user mbrown
+
+        Aug 24 09:02:31 srv-linux01 sshd[1720]: Failed password for invalid user guest from 192.0.2.91 port 60112 ssh2
+        Aug 24 09:02:35 srv-linux01 sshd[1722]: Failed password for invalid user guest from 192.0.2.91 port 60118 ssh2
+
+        Aug 24 09:14:02 srv-linux01 sudo[1810]: mbrown : TTY=pts/0 ; PWD=/home/mbrown ; USER=root ; COMMAND=/usr/bin/systemctl status ssh
+        Aug 24 09:14:03 srv-linux01 sudo[1810]: pam_unix(sudo:session): session opened for user root(uid=0) by mbrown(uid=1003)
+        Aug 24 09:14:04 srv-linux01 sudo[1810]: pam_unix(sudo:session): session closed for user root
+        EOF
+
+        echo
+        echo "=============================================="
+        echo " CySA+ CS0-003 - Lab 02"
+        echo " Linux Security Log Analysis"
+        echo "=============================================="
+        echo
+        echo "Evidence loaded:"
+        echo " /evidence/auth.log"
+        echo
+
+        sleep infinity
+
+    tty: true
+    stdin_open: true
+
+    networks:
+      labnet:
+        ipv4_address: 172.22.0.10
+
+networks:
+
+  labnet:
+    driver: bridge
+
+    ipam:
+      config:
+        - subnet: 172.22.0.0/24
