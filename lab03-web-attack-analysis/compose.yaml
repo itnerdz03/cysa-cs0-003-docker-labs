@@ -1,0 +1,148 @@
+services:
+
+  analyst:
+    image: kalilinux/kali-rolling
+    container_name: cysa-lab03-analyst
+    hostname: analyst
+
+    command:
+      - /bin/bash
+      - -c
+      - |
+        apt-get update &&
+        DEBIAN_FRONTEND=noninteractive apt-get install -y \
+          grep \
+          gawk \
+          coreutils \
+          less \
+          curl \
+          python3 &&
+
+        mkdir -p /evidence
+
+        cat > /evidence/access.log <<'EOF'
+        10.30.40.21 - - [25/Aug/2026:09:00:03 +0000] "GET / HTTP/1.1" 200 1248 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/151.0"
+        10.30.40.21 - - [25/Aug/2026:09:00:05 +0000] "GET /css/main.css HTTP/1.1" 200 8421 "http://web01/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/151.0"
+        10.30.40.21 - - [25/Aug/2026:09:00:06 +0000] "GET /images/logo.png HTTP/1.1" 200 18342 "http://web01/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/151.0"
+        10.30.40.21 - - [25/Aug/2026:09:00:12 +0000] "GET /products HTTP/1.1" 200 4312 "http://web01/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/151.0"
+        10.30.40.21 - - [25/Aug/2026:09:00:21 +0000] "GET /products/42 HTTP/1.1" 200 3281 "http://web01/products" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/151.0"
+
+        10.30.40.35 - - [25/Aug/2026:09:03:14 +0000] "GET / HTTP/1.1" 200 1248 "-" "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15"
+        10.30.40.35 - - [25/Aug/2026:09:03:18 +0000] "GET /login HTTP/1.1" 200 2214 "http://web01/" "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15"
+        10.30.40.35 - - [25/Aug/2026:09:03:31 +0000] "POST /login HTTP/1.1" 302 0 "http://web01/login" "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15"
+        10.30.40.35 - - [25/Aug/2026:09:03:32 +0000] "GET /dashboard HTTP/1.1" 200 5912 "http://web01/login" "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15"
+
+        203.0.113.88 - - [25/Aug/2026:09:10:01 +0000] "GET /robots.txt HTTP/1.1" 200 182 "-" "Mozilla/5.0"
+        203.0.113.88 - - [25/Aug/2026:09:10:03 +0000] "GET /admin HTTP/1.1" 404 271 "-" "Mozilla/5.0"
+        203.0.113.88 - - [25/Aug/2026:09:10:04 +0000] "GET /administrator HTTP/1.1" 404 271 "-" "Mozilla/5.0"
+        203.0.113.88 - - [25/Aug/2026:09:10:05 +0000] "GET /phpmyadmin HTTP/1.1" 404 271 "-" "Mozilla/5.0"
+        203.0.113.88 - - [25/Aug/2026:09:10:06 +0000] "GET /wp-admin HTTP/1.1" 404 271 "-" "Mozilla/5.0"
+        203.0.113.88 - - [25/Aug/2026:09:10:07 +0000] "GET /wp-login.php HTTP/1.1" 404 271 "-" "Mozilla/5.0"
+        203.0.113.88 - - [25/Aug/2026:09:10:08 +0000] "GET /.git/config HTTP/1.1" 404 271 "-" "Mozilla/5.0"
+        203.0.113.88 - - [25/Aug/2026:09:10:09 +0000] "GET /.env HTTP/1.1" 403 153 "-" "Mozilla/5.0"
+        203.0.113.88 - - [25/Aug/2026:09:10:10 +0000] "GET /backup.zip HTTP/1.1" 404 271 "-" "Mozilla/5.0"
+        203.0.113.88 - - [25/Aug/2026:09:10:11 +0000] "HEAD / HTTP/1.1" 200 0 "-" "Mozilla/5.0"
+        203.0.113.88 - - [25/Aug/2026:09:10:12 +0000] "OPTIONS / HTTP/1.1" 200 0 "-" "Mozilla/5.0"
+
+        10.30.40.52 - - [25/Aug/2026:09:15:20 +0000] "GET /products HTTP/1.1" 200 4312 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/142.0"
+        10.30.40.52 - - [25/Aug/2026:09:15:28 +0000] "GET /products/17 HTTP/1.1" 200 3188 "http://web01/products" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/142.0"
+        10.30.40.52 - - [25/Aug/2026:09:16:01 +0000] "GET /contact HTTP/1.1" 200 2110 "http://web01/products/17" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Firefox/142.0"
+
+        198.51.100.62 - - [25/Aug/2026:09:22:01 +0000] "GET / HTTP/1.1" 200 1248 "-" "python-requests/2.32.5"
+        198.51.100.62 - - [25/Aug/2026:09:22:02 +0000] "GET /login HTTP/1.1" 200 2214 "-" "python-requests/2.32.5"
+        198.51.100.62 - - [25/Aug/2026:09:22:04 +0000] "POST /login HTTP/1.1" 401 512 "-" "python-requests/2.32.5"
+        198.51.100.62 - - [25/Aug/2026:09:22:05 +0000] "POST /login HTTP/1.1" 401 512 "-" "python-requests/2.32.5"
+        198.51.100.62 - - [25/Aug/2026:09:22:06 +0000] "POST /login HTTP/1.1" 401 512 "-" "python-requests/2.32.5"
+        198.51.100.62 - - [25/Aug/2026:09:22:07 +0000] "POST /login HTTP/1.1" 401 512 "-" "python-requests/2.32.5"
+        198.51.100.62 - - [25/Aug/2026:09:22:08 +0000] "POST /login HTTP/1.1" 401 512 "-" "python-requests/2.32.5"
+        198.51.100.62 - - [25/Aug/2026:09:22:09 +0000] "POST /login HTTP/1.1" 401 512 "-" "python-requests/2.32.5"
+        198.51.100.62 - - [25/Aug/2026:09:22:10 +0000] "POST /login HTTP/1.1" 302 0 "-" "python-requests/2.32.5"
+        198.51.100.62 - - [25/Aug/2026:09:22:11 +0000] "GET /dashboard HTTP/1.1" 200 5912 "-" "python-requests/2.32.5"
+        198.51.100.62 - - [25/Aug/2026:09:22:15 +0000] "GET /account/profile HTTP/1.1" 200 2841 "-" "python-requests/2.32.5"
+        198.51.100.62 - - [25/Aug/2026:09:22:19 +0000] "GET /account/export HTTP/1.1" 200 18422 "-" "python-requests/2.32.5"
+
+        192.0.2.44 - - [25/Aug/2026:09:28:41 +0000] "GET /search?q=router HTTP/1.1" 200 3921 "-" "Mozilla/5.0 (X11; Linux x86_64) Firefox/142.0"
+        192.0.2.44 - - [25/Aug/2026:09:28:49 +0000] "GET /search?q=firewall HTTP/1.1" 200 4012 "-" "Mozilla/5.0 (X11; Linux x86_64) Firefox/142.0"
+        192.0.2.44 - - [25/Aug/2026:09:29:02 +0000] "GET /search?q=%3Cscript%3Ealert%281%29%3C%2Fscript%3E HTTP/1.1" 200 4188 "-" "Mozilla/5.0 (X11; Linux x86_64) Firefox/142.0"
+        192.0.2.44 - - [25/Aug/2026:09:29:08 +0000] "GET /search?q=%27%20OR%201%3D1-- HTTP/1.1" 500 891 "-" "Mozilla/5.0 (X11; Linux x86_64) Firefox/142.0"
+        192.0.2.44 - - [25/Aug/2026:09:29:14 +0000] "GET /search?q=%2E%2E%2F%2E%2E%2Fetc%2Fpasswd HTTP/1.1" 400 622 "-" "Mozilla/5.0 (X11; Linux x86_64) Firefox/142.0"
+
+        10.30.40.61 - - [25/Aug/2026:09:35:11 +0000] "GET / HTTP/1.1" 200 1248 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edge/151.0"
+        10.30.40.61 - - [25/Aug/2026:09:35:15 +0000] "GET /about HTTP/1.1" 200 1874 "http://web01/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edge/151.0"
+        10.30.40.61 - - [25/Aug/2026:09:35:22 +0000] "GET /contact HTTP/1.1" 200 2110 "http://web01/about" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edge/151.0"
+
+        203.0.113.141 - - [25/Aug/2026:09:41:01 +0000] "GET / HTTP/1.1" 200 1248 "-" "sqlmap/1.9"
+        203.0.113.141 - - [25/Aug/2026:09:41:02 +0000] "GET /product?id=1 HTTP/1.1" 200 3201 "-" "sqlmap/1.9"
+        203.0.113.141 - - [25/Aug/2026:09:41:03 +0000] "GET /product?id=1%27 HTTP/1.1" 500 901 "-" "sqlmap/1.9"
+        203.0.113.141 - - [25/Aug/2026:09:41:04 +0000] "GET /product?id=1%27%20AND%201%3D1-- HTTP/1.1" 200 3201 "-" "sqlmap/1.9"
+        203.0.113.141 - - [25/Aug/2026:09:41:05 +0000] "GET /product?id=1%27%20AND%201%3D2-- HTTP/1.1" 200 1178 "-" "sqlmap/1.9"
+        203.0.113.141 - - [25/Aug/2026:09:41:06 +0000] "GET /product?id=1%27%20ORDER%20BY%201-- HTTP/1.1" 200 3201 "-" "sqlmap/1.9"
+        203.0.113.141 - - [25/Aug/2026:09:41:07 +0000] "GET /product?id=1%27%20ORDER%20BY%202-- HTTP/1.1" 200 3201 "-" "sqlmap/1.9"
+        203.0.113.141 - - [25/Aug/2026:09:41:08 +0000] "GET /product?id=1%27%20ORDER%20BY%203-- HTTP/1.1" 500 901 "-" "sqlmap/1.9"
+
+        10.30.40.35 - - [25/Aug/2026:09:48:12 +0000] "GET /logout HTTP/1.1" 302 0 "http://web01/dashboard" "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15"
+        EOF
+
+        cat > /evidence/README.txt <<'EOF'
+        CYSA+ CS0-003 - LAB 03
+        =======================
+
+        Scenario:
+        The SOC received alerts regarding unusual HTTP activity
+        against the organization's public web application.
+
+        You are the analyst assigned to review the web access logs.
+
+        Primary Evidence:
+          /evidence/access.log
+
+        Mission:
+          Determine what activity is normal.
+          Determine what activity is suspicious.
+          Identify source addresses of interest.
+          Identify HTTP methods and response codes.
+          Identify evidence of reconnaissance or attack activity.
+          Determine whether any suspicious activity appears successful.
+          Build an incident timeline.
+          Recommend appropriate response actions.
+
+        Do not assume every unusual request is malicious.
+
+        Correlate multiple events before reaching a conclusion.
+        EOF
+
+        echo
+        echo "======================================================"
+        echo " CySA+ CS0-003 - Lab 03"
+        echo " Web Attack & HTTP Log Analysis"
+        echo "======================================================"
+        echo
+        echo " Analyst workstation: READY"
+        echo
+        echo " Evidence:"
+        echo "   /evidence/access.log"
+        echo "   /evidence/README.txt"
+        echo
+        echo " Your investigation begins now."
+        echo
+        echo "======================================================"
+        echo
+
+        sleep infinity
+
+    tty: true
+    stdin_open: true
+
+    networks:
+      labnet:
+        ipv4_address: 172.23.0.10
+
+
+networks:
+
+  labnet:
+    driver: bridge
+
+    ipam:
+      config:
+        - subnet: 172.23.0.0/24
